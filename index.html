@@ -413,7 +413,7 @@ details{margin-top:10px}summary{font-size:13px;color:var(--mute);cursor:pointer}
 .sh .acts.end{justify-content:flex-end;margin-top:16px}.sh .acts .ex{margin-right:auto}
 .sh .menu{display:block;width:100%;margin-top:8px;padding:13px 12px;text-align:left;font-size:15px;border:1px solid var(--line);background:none;border-radius:12px}
 .sh .menu.danger{color:var(--bad)}
-.chk{display:flex!important;align-items:center;gap:8px;font-size:14px!important;color:var(--ink)!important}.chk input{width:18px;height:18px;accent-color:var(--bx)}
+.chk{display:flex!important;width:fit-content;max-width:100%;align-items:center;gap:8px;font-size:14px!important;color:var(--ink)!important}.chk input{width:18px;height:18px;accent-color:var(--bx)}
 .btn.danger{background:var(--bad);border-color:var(--bad);color:#fff}
 .prev{width:100%;max-height:260px;object-fit:contain;border-radius:12px;background:var(--bg);display:block;margin:4px 0 8px}
 .status{font-size:13px;color:var(--gold);margin-bottom:4px}
@@ -1830,8 +1830,8 @@ function rMvt(){
     if(f&&f.rule)it.onclick=function(){adjustOcc(f.rule,ruleAmt(f.rule,f.month),f.month)};else if(doc)it.onclick=function(){openEditor(doc)};box.appendChild(it)});
 }
 $('#mv-seg').onclick=function(e){var b=e.target.closest('button');if(!b)return;mvF=b.dataset.f;render()};$('#mv-q').addEventListener('input',function(){if(view==='mvt')rMvt()});
-$('#c-addbank').onclick=function(){if(!ready())return;sheet({title:'Nouveau compte courant',fields:[{k:'n',label:'Nom',ph:'Compte Boursorama, compte joint…'},{k:'a',label:'Solde (€)',type:'amount',value:'0'},{k:'d',label:'Au (avant les opérations de ce jour)',type:'date',value:today},{k:'j',label:'Compte commun, partagé avec quelqu’un',type:'check'},{k:'sh',label:'Ta part du compte commun (%)',type:'number',value:50}],
-  onOk:function(v){var x=num(v.a);if(!v.n.trim()||!isFinite(x)||!isD(v.d)){toast('Nom, montant ou date invalide');return false}var jt=!!v.j,ao={type:'account',kind:jt?'joint':'bank',name:v.n.trim(),icon:jt?'👥':'🏦',open:{date:v.d,amount:x}};if(jt)ao.share=Math.min(100,Math.max(1,parseInt(v.sh,10)||50));store.set(newId('acc_'),ao);toast(jt?'Compte commun créé ✓ : ce que tu y verses compte dans « '+JCAT+' »':'Compte créé ✓')}})};
+$('#c-addbank').onclick=function(){if(!ready())return;var P=sheet({title:'Nouveau compte courant',fields:[{k:'n',label:'Nom',ph:'Boursorama, Crédit Agricole…'},{k:'a',label:'Solde (€)',type:'amount',value:'0'},{k:'d',label:'Au (avant les opérations de ce jour)',type:'date',value:today},{k:'j',label:'Compte commun, partagé avec quelqu’un',type:'check'},{k:'sh',label:'Ta part du compte commun (%)',type:'number',value:50}],
+  onOk:function(v){var x=num(v.a);if(!v.n.trim()||!isFinite(x)||!isD(v.d)){toast('Nom, montant ou date invalide');return false}var jt=!!v.j,ao={type:'account',kind:jt?'joint':'bank',name:v.n.trim(),icon:jt?'👥':'🏦',open:{date:v.d,amount:x}};if(jt)ao.share=Math.min(100,Math.max(1,parseInt(v.sh,10)||50));store.set(newId('acc_'),ao);toast(jt?'Compte commun créé ✓ : ce que tu y verses compte dans « '+JCAT+' »':'Compte créé ✓')}});shareTog(P)};
 $('#fr-paid').onclick=function(){oweSheet('exp')};$('#fr-lent').onclick=function(){oweSheet('cash')};
 $('#c-seg').onclick=function(e){var b=e.target.closest('button');if(!b)return;cTab=b.dataset.t;render()};
 function pendingSheet(){if(!ready())return;var pe=pendingEp(),S=accounts().filter(function(x){return x.kind==='savings'}),bt=[];
@@ -1917,19 +1917,24 @@ function setOpening(a){if(!ready())return;var o=openOf(a.id);
   sheet({title:'Solde de départ — '+a.name,text:'Le solde au début d’une journée, avant les opérations de ce jour-là. Les opérations antérieures ne sont plus comptées pour ce compte.',
     fields:[{k:'d',label:'Date',type:'date',value:o?o.date:curM+'-01'},{k:'a',label:'Solde (€)',type:'amount',value:o?fr(o.amount):''}],
     onOk:function(v){var x=num(v.a);if(!isFinite(x)||!isD(v.d)){toast('Date ou montant invalide');return false}var d=Object.assign({type:'account'},docs[a.id]||{});d.open={date:v.d,amount:x};store.set(a.id,d);toast('Solde de départ enregistré')}})}
+function shareTog(P){var cb=P.box.querySelector('.chk input'),sl=[].slice.call(P.box.querySelectorAll('label')).filter(function(l){return /Ta part/.test(l.firstChild&&l.firstChild.textContent||'')})[0];if(!cb||!sl)return;var u=function(){sl.style.display=cb.checked?'':'none'};cb.addEventListener('change',u);u()}
+function accUsed(id){for(var k in docs){if(k===id||!docs[k])continue;if(JSON.stringify(docs[k]).indexOf('"'+id+'"')>=0)return true}return false}
 function accSheet(a){if(!ready())return;var o=openOf(a.id),cash=a.kind==='cash'||a.kind==='voucher',n=el('div');
   n.appendChild(el('div','mute','Solde de départ = le solde au début d’une journée, avant les opérations de ce jour-là.'));
   var f=[{k:'n',label:'Nom du compte',value:a.name},{k:'d',label:'Solde de départ : date',type:'date',value:o?o.date:curM+'-01'},{k:'a',label:'Solde de départ : montant (€)',type:'amount',value:o?fr(o.amount):''}];
   if(a.kind==='voucher')f.push({k:'p',label:'Titres papier (la monnaie n’est pas rendue)',type:'check',value:a.paper!==false});
   if(a.kind==='bank')f.push({k:'od',label:'Découvert autorisé (€, facultatif)',type:'amount',value:a.od?fr(a.od):''},{k:'dd',label:'Carte à débit différé : jour du débit (vide si non)',type:'number',value:a.dd||''});
   if(a.kind==='savings')f.push({k:'cap',label:'Plafond (€, vide = '+(defCap(a.name)?E(defCap(a.name))+' pour ce livret':'aucun')+')',type:'amount',value:a.cap?fr(a.cap):''},{k:'inv',label:'Placement dont la valeur varie',type:'check',value:!!a.inv});
-  if(a.kind==='joint')f.push({k:'sh',label:'Ta part (%)',type:'number',value:a.share||50});
+  var jtog=(a.kind==='bank'||a.kind==='joint')&&a.id!=='acc_bank';if(jtog)f.push({k:'j',label:'Compte commun, partagé avec quelqu’un',type:'check',value:a.kind==='joint'});
+  if(jtog)f.push({k:'sh',label:'Ta part (%)',type:'number',value:a.share||50});
   var bt=[];if(cash)bt.push({label:'🔢  Recompter',fn:function(){recount(a)}});if(a.kind==='savings'&&a.inv)bt.push({label:'📈  Mettre à jour la valeur',fn:function(){valSheet(a)}});
-  if(a.kind==='savings'||(a.kind==='bank'&&a.id!=='acc_bank'))bt.push({label:'🗄️  Archiver le compte',danger:true,fn:function(){var bl=balance(a.id,'9999-12-31');if(Math.abs(bl)>0.004){toast('Solde de '+E(bl)+' : vide d’abord ce compte (virement vers un autre) avant de l’archiver');return}confirmDel('Archiver « '+a.name+' » ?','Il disparaît de la liste ; ses mouvements restent dans l’historique.',function(){var d=Object.assign({},docs[a.id]);d.archived=true;store.set(a.id,d)})}});
-  sheet({title:'Paramètres du compte',node:n,fields:f,buttons:bt,ok:'Enregistrer',noFocus:true,
+  if(!BUILTIN[a.id]&&!accUsed(a.id))bt.push({label:'🗑️  Supprimer le compte',danger:true,fn:function(){var bl=balance(a.id,'9999-12-31');confirmDel('Supprimer « '+a.name+' » ?','Aucun mouvement n’utilise ce compte : il est supprimé'+(Math.abs(bl)>0.004?', et son solde de '+E(bl)+' sort de tes totaux.':'.'),function(){store.del(a.id)})}});
+  else if(a.kind==='savings'||((a.kind==='bank'||a.kind==='joint')&&a.id!=='acc_bank'))bt.push({label:'🗄️  Archiver le compte',danger:true,fn:function(){var bl=balance(a.id,'9999-12-31');if(Math.abs(bl)>0.004){toast('Solde de '+E(bl)+' : vide d’abord ce compte (virement vers un autre) avant de l’archiver');return}confirmDel('Archiver « '+a.name+' » ?','Il disparaît de la liste ; ses mouvements restent dans l’historique.',function(){var d=Object.assign({},docs[a.id]);d.archived=true;store.set(a.id,d)})}});
+  var P=sheet({title:'Paramètres du compte',node:n,fields:f,buttons:bt,ok:'Enregistrer',noFocus:true,
     onOk:function(v){var nm=v.n.trim(),x=num(v.a),d=Object.assign({type:'account'},docs[a.id]||{});if(!nm){toast('Indique un nom');return false}d.name=nm;
       if(String(v.a).trim()!==''){if(!isFinite(x)||!isD(v.d)){toast('Date ou montant de départ invalide');return false}d.open={date:v.d,amount:x}}
-      if(a.kind==='voucher')d.paper=!!v.p;if(a.kind==='bank'){var od=num(v.od),dd=parseInt(v.dd,10);if(od>0)d.od=od;else delete d.od;if(dd>=1&&dd<=31)d.dd=dd;else delete d.dd}if(a.kind==='savings'){var cp=num(v.cap);if(cp>0)d.cap=cp;else delete d.cap;d.inv=!!v.inv}if(a.kind==='joint')d.share=Math.min(100,Math.max(1,parseInt(v.sh,10)||50));store.set(a.id,d);toast('Enregistré ✓')}});
+      if(a.kind==='voucher')d.paper=!!v.p;if(a.kind==='bank'){var od=num(v.od),dd=parseInt(v.dd,10);if(od>0)d.od=od;else delete d.od;if(dd>=1&&dd<=31)d.dd=dd;else delete d.dd}if(a.kind==='savings'){var cp=num(v.cap);if(cp>0)d.cap=cp;else delete d.cap;d.inv=!!v.inv}if(jtog){if(v.j){d.kind='joint';if(d.icon==='🏦'||!d.icon)d.icon='👥';d.share=Math.min(100,Math.max(1,parseInt(v.sh,10)||50))}else{d.kind='bank';if(d.icon==='👥'||!d.icon)d.icon='🏦';delete d.share}}store.set(a.id,d);toast('Enregistré ✓')}});
+  if(jtog)shareTog(P);
 }
 $('#c-addsav').onclick=function(){if(!ready())return;sheet({title:'Nouveau compte d’épargne',fields:[{k:'n',label:'Nom',ph:'Livret A, LDDS…'},{k:'a',label:'Solde actuel (€)',type:'amount',value:'0'},{k:'d',label:'Au',type:'date',value:today},{k:'inv',label:'Placement dont la valeur varie (PEA, assurance-vie, crypto…)',type:'check'}],
   onOk:function(v){var x=num(v.a);if(!v.n.trim()||!isFinite(x)||!isD(v.d)){toast('Nom, montant ou date invalide');return false}store.set(newId('acc_'),{type:'account',kind:'savings',name:v.n.trim(),icon:v.inv?'📈':'🐷',inv:!!v.inv,open:{date:v.d,amount:x}});toast('Compte créé ✓');if(pendingEp()>0.004)setTimeout(pendingSheet,400)}})};
