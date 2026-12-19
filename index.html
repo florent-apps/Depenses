@@ -1755,10 +1755,17 @@ function rComptes(){
 }
 /* fiches Épargne mensuelle / Fonds d’urgence */
 var secP=null;function secRefresh(){var k=secP&&secP.k||'ef';setTimeout(function(){if(secP&&document.body.contains(secP.p.box))secP.p.close();secSheet(k)},150)}
+function contribDel(c,kind){if(!ready()||!guard(c.date))return;var g=c.goal===EF?emergency():null;
+  confirmDel('Supprimer cette ligne ?',Es(c.amount)+' du '+dShort(c.date)+' : comme si elle n’avait jamais été saisie.',function(){store.del(c.id);
+    if(g){var ns=r2(g.saved-c.amount),o=Object.assign({},docs[EF]||{type:'efund'});o.type='efund';var ch=false;
+      if(o.recon&&ns>=g.target-0.004){delete o.recon;ch=true}
+      if(o.frozen&&!o.recon&&ns<Number(o.frozen.target||g.target)-0.004){delete o.frozen;ch=true}
+      if(ch)store.set(EF,o)}
+    setTimeout(function(){secSheet(kind)},250)})}
 function secSheet(kind){var p=panel(kind==='ef'?'Fonds d’urgence':'Épargne mensuelle'),box=p.box;secP={k:kind,p:p};
   if(kind==='ef')goalBlock(emergency(),box);else{permBlock(box);var pe=pendingEp();if(pe>0.004){var l=el('button','menu','🏦  '+E(pe)+' pas encore virés sur le livret…');l.type='button';l.onclick=function(){setTimeout(pendingSheet,50)};box.appendChild(l)}}
   var id=kind==='ef'?EF:EP,H=all('contrib').filter(function(c){return c.goal===id}).sort(function(a,b){return a.date<b.date?1:-1}).slice(0,30);
-  if(H.length){box.appendChild(el('div','mute','Historique')).style.marginTop='12px';H.forEach(function(c){var r=el('div','hl');r.appendChild(el('span',null,dShort(c.date)+' · '+(c.kind==='use'?'Utilisé':c.kind==='init'?'Correction':c.closeOf?'Surplus de '+mShort(c.closeOf):c.amount<0?'Retiré':'Mis de côté')));r.appendChild(el('span','amt'+(c.amount>0?' pos':''),Es(c.amount)));box.appendChild(r)})}
+  if(H.length){box.appendChild(el('div','mute','Historique · touche une ligne saisie à la main pour la supprimer')).style.marginTop='12px';H.forEach(function(c){var r=el('div','hl');if(!c.closeOf&&!c.exp){r.style.cursor='pointer';r.setAttribute('role','button');r.onclick=function(){p.close();setTimeout(function(){contribDel(c,kind)},60)}}r.appendChild(el('span',null,dShort(c.date)+' · '+(c.kind==='use'?'Utilisé':c.kind==='init'?'Correction':c.closeOf?'Surplus de '+mShort(c.closeOf):c.amount<0?'Retiré':'Mis de côté')));r.appendChild(el('span','amt'+(c.amount>0?' pos':''),Es(c.amount)));box.appendChild(r)})}
   var cl=el('div','acts end'),x=el('button','btn2','Fermer');x.onclick=p.close;cl.appendChild(x);box.appendChild(cl);
   box.addEventListener('click',function(e){var b=e.target.closest('button');if(b&&b!==x)setTimeout(p.close,0)},true)}
 /* page Objectifs */
