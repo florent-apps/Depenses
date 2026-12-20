@@ -1106,7 +1106,7 @@ function rProg(){
 }
 $('#sp-prev').onclick=function(){setM=addM(setM,-1);rProg()};$('#sp-next').onclick=function(){setM=addM(setM,1);rProg()};
 /* clôture (dans le rapprochement) */
-function closeFlow(m){var lt=Object.keys(docs).filter(function(k){return /^close_\d{4}-\d{2}$/.test(k)&&k.slice(6)>m}).map(function(k){return k.slice(6)}).sort();if(lt.length){sheet({title:'Clôturer '+mLong(m)+' ?',text:mLong(lt[lt.length-1])+' est déjà clôturé : les mois se clôturent dans l’ordre. Rouvre d’abord '+mLong(lt[lt.length-1])+(lt.length>1?' (et les mois entre les deux)':'')+', sinon le même argent serait réparti deux fois.'});return}
+function closeFlow(m){if(typeof impBlock==='function'&&impBlock(m))return;var lt=Object.keys(docs).filter(function(k){return /^close_\d{4}-\d{2}$/.test(k)&&k.slice(6)>m}).map(function(k){return k.slice(6)}).sort();if(lt.length){sheet({title:'Clôturer '+mLong(m)+' ?',text:mLong(lt[lt.length-1])+' est déjà clôturé : les mois se clôturent dans l’ordre. Rouvre d’abord '+mLong(lt[lt.length-1])+(lt.length>1?' (et les mois entre les deux)':'')+', sinon le même argent serait réparti deux fois.'});return}
   var D=m+'-'+pad(dim(m));if(D>today)D=today;var linked=all('expense').filter(function(e){return e.ef&&(e.date||'').slice(0,7)===m}),L=r2(linked.reduce(function(t,e){return t+myPart(e)},0)),ef=emergency(),short=0;
   function finish(){var s2=stats(m);store.set('close_'+m,{type:'close',month:m,date:today,ef:{linked:L,fromFund:short},sum:{inc:r2(s2.inc),fix:r2(s2.fix),var:r2(s2.var),ep:r2(s2.ep),solde:r2(s2.solde)}});if(typeof UNDO!=='undefined'){UNDO.keys=[];UNDO.prev={}}toast('Mois clôturé 🔒',{label:'Annuler',fn:function(){if(!closed(m)||Object.keys(docs).some(function(k){return /^close_\d{4}-\d{2}$/.test(k)&&k.slice(6)>m}))return;reopenMonth(m);toast('Clôture annulée ↩︎')}})}
   function step2(){C=null;planStep(m,D,function(left){C=null;if(left<-0.5){deficitSheet(m,D,r2(-left),finish);return}var sur=r2(Math.max(0,left));if(sur<1){finish();return}allocSheet(m,D,sur,finish)})}
@@ -2397,6 +2397,10 @@ function impAll(ov,f){var fm=ov.querySelector('form'),box=ov.querySelector('.sh'
     var W=Math.max(260,(fm.clientWidth||320)-4),dpr=Math.min(2,window.devicePixelRatio||1),chain=Promise.resolve();
     for(var i=1;i<=doc.numPages&&i<=30;i++)(function(n){chain=chain.then(function(){if(!document.body.contains(fm))return;return doc.getPage(n).then(function(pg){var v0=pg.getViewport({scale:1}),vp=pg.getViewport({scale:W/v0.width*dpr}),cv=document.createElement('canvas');cv.width=Math.round(vp.width);cv.height=Math.round(vp.height);cv.className='dvc';cv.style.width='100%';var g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);wrap.appendChild(cv);return pg.render({canvasContext:g,canvas:cv,viewport:vp}).promise})})})(i);
     return chain}).catch(function(){})}
+/* clôture : impossible tant que des factures de ce mois (ou d'avant) attendent dans 📥 */
+function impBlock(m){var L=impPending().filter(function(x){return String(x.date||x.recu||'').slice(0,7)<=m});if(!L.length)return false;
+  var b=[{label:'📥 Ouvrir les factures à valider',fn:function(){setTimeout(impSheet,50)}}];
+  sheet({title:'Clôture impossible pour l’instant',text:L.length+(L.length>1?' factures de ':' facture de ')+mLong(m)+(L.length>1?' attendent':' attend')+' dans 📥. Valide-les ou ignore-les d’abord, puis relance la clôture.',buttons:b});return true}
 function impSheet(){if(!ready())return;var L=impPending(),n=el('div');
   if(!L.length){n.appendChild(el('div','empty',IMP.err?'⚠︎ '+IMP.err:'Aucune facture en attente.'))}
   else n.appendChild(el('div','mute','Trouvées dans tes mails et ton dossier « À traiter ». Choisis le type, vérifie, puis enregistre : rien n’est ajouté sans ton accord.'));
