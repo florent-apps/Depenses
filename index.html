@@ -2354,10 +2354,16 @@ function impDone(){var d=docs.facimp;return d&&d.done&&typeof d.done==='object'?
 function impPending(){var dn=impDone();return IMP.items.filter(function(x){return x&&x.id&&!dn[x.id]&&String(x.recu||x.date||'')>=IMP_FROM})}
 function impBadge(){var b=$('#imp'),n=$('#imp-n');if(!b)return;var k=impPending().length;b.hidden=!k;if(n){n.textContent=k>9?'9+':String(k);n.hidden=!k}}
 function impMark(id,how){if(!store)return;var d=Object.assign({type:'facimp',done:{}},docs.facimp||{});d.done=Object.assign({},d.done||{});d.done[id]={how:how,at:today};store.set('facimp',d);impBadge()}
+/* l'index est versionné (imp_index_1, imp_index_2…) : on prend la version la plus récente */
+async function impTry(n){try{var g=await syGet('&f=asset&id=imp_index_'+n);if(!g||!g.b64)return null;var bin=atob(g.b64),u8=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);return JSON.parse(new TextDecoder('utf-8').decode(u8))}catch(e){if(/absent/.test(String(e&&e.message)))return null;throw e}}
+async function impLatest(){var k=0;try{k=+localStorage.getItem('depenses-imp-v')||0}catch(e){}
+  var cur=k?await impTry(k):null;if(!cur){k=0;cur=await impTry(1);if(!cur)return null;k=1}
+  var step=1,nx;while((nx=await impTry(k+step))){k+=step;cur=nx;step*=2}
+  var lo=k,hi=k+step;while(hi-lo>1){var mid=(lo+hi)>>1,m2=await impTry(mid);if(m2){lo=mid;cur=m2}else hi=mid}
+  try{localStorage.setItem('depenses-imp-v',String(lo))}catch(e){}return cur}
 async function impFetch(force){if(!syOn()||IMP.busy)return;if(!force&&Date.now()-IMP.last<10*60000)return;IMP.busy=true;
-  try{var g=await syGet('&f=asset&id=imp_index'),txt='';if(g&&g.b64){var bin=atob(g.b64),u8=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);txt=new TextDecoder('utf-8').decode(u8)}
-    var j=txt?JSON.parse(txt):null;IMP.items=j&&Array.isArray(j.items)?j.items.filter(function(x){return x&&x.id&&x.fichier}):[];IMP.err=''}
-  catch(e){IMP.err=(e&&e.message)||'';if(/absent/.test(IMP.err)){IMP.items=[];IMP.err=''}}
+  try{var j=await impLatest();IMP.items=j&&Array.isArray(j.items)?j.items.filter(function(x){return x&&x.id&&x.fichier}):[];IMP.err=''}
+  catch(e){IMP.err=(e&&e.message)||''}
   IMP.last=Date.now();IMP.busy=false;impBadge()}
 async function impBlob(x){var g=await syGet('&f=asset&id='+encodeURIComponent(x.fichier));if(!g||!g.b64)throw new Error('absent');var bin=atob(g.b64),u8=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
   var ty=g.type||x.mime||'application/pdf';return new File([u8],x.nom||((x.fournisseur||'Document')+(/pdf/.test(ty)?'.pdf':'.jpg')),{type:ty})}

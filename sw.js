@@ -1,5 +1,5 @@
 /* Mes dépenses — fonctionnement hors ligne et documents stockés dans le téléphone */
-var V='md-imp-20261220b',SHELL=['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png','./icon-maskable-512.png'];
+var V='md-imp-20261220c',SHELL=['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png','./icon-maskable-512.png'];
 self.addEventListener('install',function(e){e.waitUntil(caches.open(V).then(function(c){return c.addAll(SHELL)}).then(function(){if(!self.registration.active)return self.skipWaiting()}))});
 self.addEventListener('message',function(e){if(e.data==='skip')self.skipWaiting()});
 self.addEventListener('activate',function(e){e.waitUntil(caches.keys().then(function(k){return Promise.all(k.filter(function(x){return x!==V&&x.indexOf('md-')===0}).map(function(x){return caches.delete(x)}))}).then(function(){return self.clients.claim()}))});
