@@ -72,7 +72,7 @@ h2{font:600 18px "Manrope",system-ui,sans-serif;margin:0 0 10px;color:var(--acc)
 .mnav button{width:38px;height:38px;border-radius:50%;border:1px solid rgba(230,201,127,.5);background:rgba(255,255,255,.06);color:var(--gold-l);font-size:20px;line-height:1}
 </style>
 <header class="hd"><div class="in">
-  <div class="hrow"><button class="hb" id="back" hidden>‹ Retour</button><div class="brand" id="brand">✦ Mes dépenses</div><span class="hbs"><button class="hb" id="bell" aria-label="Rappels">🔔<b class="bdg" id="bell-n" hidden></b></button><button class="hb" id="files" aria-label="Justificatifs">📁</button><button class="hb" id="gear" aria-label="Paramètres">⚙︎ Réglages</button></span></div>
+  <div class="hrow"><button class="hb" id="back" hidden>‹ Retour</button><div class="brand" id="brand">✦ Mes dépenses</div><span class="hbs"><button class="hb" id="imp" aria-label="Factures à valider" hidden>📥<b class="bdg" id="imp-n" hidden></b></button><button class="hb" id="bell" aria-label="Rappels">🔔<b class="bdg" id="bell-n" hidden></b></button><button class="hb" id="files" aria-label="Justificatifs">📁</button><button class="hb" id="gear" aria-label="Paramètres">⚙︎ Réglages</button></span></div>
   <div class="mnav"><button id="prev" aria-label="Mois précédent">‹</button><h1 id="mois">…</h1><button id="next" aria-label="Mois suivant">›</button></div>
 </div></header>
 
@@ -2344,6 +2344,76 @@ function syInit(){syLoad();syUI();
   if(syOn()){syRun();if(SY.last&&Date.now()-SY.last>7*864e5)setTimeout(function(){toast('⚠︎ Dernière synchro Drive '+syAgo(SY.last)+' : ouvre l’appli avec du réseau')},1500)}
   else if(Object.keys(docs).length>3){var w=0;try{w=+localStorage.getItem('depenses-sync-nag')||0}catch(e){}if(Date.now()-w>7*864e5){try{localStorage.setItem('depenses-sync-nag',String(Date.now()))}catch(e){}setTimeout(function(){toast('Pense à activer la synchro Google Drive : Réglages → Données')},1500)}}}
 
+/* ================= factures à valider (ajout du 20/12/2026) =================
+   Bloc autonome : lit dans le Drive (dossier « documents » de la synchro) le fichier « imp_index »
+   déposé par la tâche automatique, et propose chaque facture à valider avec les éditeurs existants
+   (dépense, avoir, revenu). Ne modifie aucune donnée tant que tu n'as pas enregistré.
+   Ce qui est traité est noté dans le document « facimp » (synchronisé) pour ne plus le proposer. */
+var IMP={items:[],last:0,busy:false,err:''},IMP_FROM='2026-12-21'; /* rien d'avant : le début de décembre est déjà saisi */
+function impDone(){var d=docs.facimp;return d&&d.done&&typeof d.done==='object'?d.done:{}}
+function impPending(){var dn=impDone();return IMP.items.filter(function(x){return x&&x.id&&!dn[x.id]&&String(x.recu||x.date||'')>=IMP_FROM})}
+function impBadge(){var b=$('#imp'),n=$('#imp-n');if(!b)return;var k=impPending().length;b.hidden=!k;if(n){n.textContent=k>9?'9+':String(k);n.hidden=!k}}
+function impMark(id,how){if(!store)return;var d=Object.assign({type:'facimp',done:{}},docs.facimp||{});d.done=Object.assign({},d.done||{});d.done[id]={how:how,at:today};store.set('facimp',d);impBadge()}
+async function impFetch(force){if(!syOn()||IMP.busy)return;if(!force&&Date.now()-IMP.last<10*60000)return;IMP.busy=true;
+  try{var g=await syGet('&f=asset&id=imp_index'),txt='';if(g&&g.b64){var bin=atob(g.b64),u8=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);txt=new TextDecoder('utf-8').decode(u8)}
+    var j=txt?JSON.parse(txt):null;IMP.items=j&&Array.isArray(j.items)?j.items.filter(function(x){return x&&x.id&&x.fichier}):[];IMP.err=''}
+  catch(e){IMP.err=(e&&e.message)||'';if(/absent/.test(IMP.err)){IMP.items=[];IMP.err=''}}
+  IMP.last=Date.now();IMP.busy=false;impBadge()}
+async function impBlob(x){var g=await syGet('&f=asset&id='+encodeURIComponent(x.fichier));if(!g||!g.b64)throw new Error('absent');var bin=atob(g.b64),u8=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
+  var ty=g.type||x.mime||'application/pdf';return new File([u8],x.nom||((x.fournisseur||'Document')+(/pdf/.test(ty)?'.pdf':'.jpg')),{type:ty})}
+function impKind(x){var t=String(x.type||'').toLowerCase();return t==='avoir'?'av':t==='revenu'?'inc':'dep'}
+function impLabel(k){return k==='av'?'Avoir':k==='inc'?'Revenu':'Facture'}
+/* remplit l'éditeur qui vient de s'ouvrir avec ce que la tâche a lu ; tout reste modifiable */
+function impFill(box,x,k){var setV=function(i,v){if(!i||v==null||v==='')return;i.value=v;i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}))};
+  var amt=x.montant!=null&&+x.montant>0?fr(+x.montant):'',dt=isD(x.date)?x.date:'';
+  if(k==='inc'){var ins=box.querySelectorAll('input');setV(ins[0],amt);setV(ins[1],x.libelle||x.fournisseur||'');setV(ins[2],dt);
+    if(x.type_revenu){var sl=box.querySelectorAll('select');sl.forEach(function(s){if(Array.prototype.some.call(s.options,function(o){return o.value===x.type_revenu}))s.value=x.type_revenu})}return}
+  if(k==='av'){var bav=box.querySelector('.seg button[data-m="av"]');if(bav)bav.click()}
+  var a=box.querySelector('input[placeholder^="Montant"]'),d=box.querySelector('input[type="date"]'),sh=box.querySelector('input[placeholder="Commerçant"]'),no=box.querySelector('input[placeholder^="Note"]'),ca=box.querySelector('select.full');
+  setV(a,amt);setV(d,dt);
+  if(ca&&x.categorie&&Array.prototype.some.call(ca.options,function(o){return o.value===x.categorie}))setV(ca,x.categorie);
+  setV(sh,x.fournisseur||'');setV(no,x.note||'')}
+function impSt(box){box.querySelectorAll('.status').forEach(function(st){st.textContent='✦ Pré-rempli d’après la facture : vérifie et corrige si besoin avant d’enregistrer.'})}
+/* ouvre l'éditeur habituel, puis regarde à la fermeture si une opération a été enregistrée */
+async function impOpen(x,k,after){if(!ready())return;toast('Ouverture du document…');var f;
+  try{f=await impBlob(x)}catch(e){toast('Document introuvable dans le Drive');return}
+  var before={};Object.keys(docs).forEach(function(z){before[z]=1});
+  var isPdf=/pdf/.test(f.type);var img=null;
+  try{img=isPdf?await pdfFirstPage(f).catch(function(){return null}):await shrink(f).catch(function(){return null})}catch(e){img=null}
+  var n0=document.querySelectorAll('.ov').length;
+  if(k==='inc')editIncome(null,img,isPdf?f:null);else editExpense(null,img,isPdf?f:null);
+  var ovs=document.querySelectorAll('.ov'),ov=ovs.length>n0?ovs[ovs.length-1]:null;if(!ov){return}
+  impFill(ov,x,k);setTimeout(function(){impSt(ov)},300);impAll(ov,f);
+  var t=setInterval(function(){if(document.body.contains(ov))return;clearInterval(t);
+    setTimeout(function(){var made=Object.keys(docs).filter(function(z){var d=docs[z];return !before[z]&&d&&/^(expense|refund|income1|rule)$/.test(d.type)});
+      if(made.length){impMark(x.id,'ok');toast('Facture validée ✓')}if(after)after()},2500)},400)}
+/* affiche tout le document (toutes les pages) en haut de l'éditeur, pour vérifier le montant où qu'il soit */
+function impAll(ov,f){var fm=ov.querySelector('form'),box=ov.querySelector('.sh')||fm;if(!fm)return;var wrap=el('div','dvp');wrap.style.cssText='max-height:55vh;overflow:auto;border:1px solid var(--line,#e6dcd6);border-radius:12px;margin:6px 0 10px;background:#fff';
+  var cap=el('div','mute','Document complet : fais défiler pour tout voir');cap.style.margin='4px 0 0';
+  var pv=fm.querySelector('img.prev'),anchor=fm.querySelector('.fg')||fm.firstChild;
+  var put=function(){if(pv)pv.hidden=true;var host=anchor&&anchor.parentNode?anchor.parentNode:fm;host.insertBefore(cap,anchor);host.insertBefore(wrap,anchor)};
+  if(!/pdf/.test(f.type)){var im=el('img','dvi');im.alt='Document';im.style.width='100%';im.src=URL.createObjectURL(f);wrap.appendChild(im);put();return}
+  f.arrayBuffer().then(function(buf){return loadPdfJs().then(function(lib){return lib.getDocument({data:new Uint8Array(buf)}).promise})}).then(function(doc){if(!document.body.contains(fm))return;put();cap.textContent='Document complet'+(doc.numPages>1?' ('+doc.numPages+' pages)':'')+' : fais défiler pour tout voir';
+    var W=Math.max(260,(fm.clientWidth||320)-4),dpr=Math.min(2,window.devicePixelRatio||1),chain=Promise.resolve();
+    for(var i=1;i<=doc.numPages&&i<=30;i++)(function(n){chain=chain.then(function(){if(!document.body.contains(fm))return;return doc.getPage(n).then(function(pg){var v0=pg.getViewport({scale:1}),vp=pg.getViewport({scale:W/v0.width*dpr}),cv=document.createElement('canvas');cv.width=Math.round(vp.width);cv.height=Math.round(vp.height);cv.className='dvc';cv.style.width='100%';var g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);wrap.appendChild(cv);return pg.render({canvasContext:g,canvas:cv,viewport:vp}).promise})})})(i);
+    return chain}).catch(function(){})}
+function impSheet(){if(!ready())return;var L=impPending(),n=el('div');
+  if(!L.length){n.appendChild(el('div','empty',IMP.err?'⚠︎ '+IMP.err:'Aucune facture en attente.'))}
+  else n.appendChild(el('div','mute','Trouvées dans tes mails et ton dossier « À traiter ». Choisis le type, vérifie, puis enregistre : rien n’est ajouté sans ton accord.'));
+  var p=null;
+  L.forEach(function(x){var k=impKind(x),row=el('div','card');row.style.cssText='margin:10px 0;padding:12px';
+    row.appendChild(el('div',null,(dNum(x.date)||'?')+' · '+(x.fournisseur||'Document')+(x.montant!=null&&+x.montant>0?' · '+E(+x.montant):'')));
+    if(x.note)row.appendChild(el('div','mute',x.note));
+    var seg=el('div','seg');seg.style.margin='8px 0';[['dep','Facture'],['av','Avoir'],['inc','Revenu']].forEach(function(o){var b=el('button',o[0]===k?'on':null,o[1]);b.type='button';b.onclick=function(){k=o[0];seg.querySelectorAll('button').forEach(function(z){z.classList.toggle('on',z===b)})};seg.appendChild(b)});row.appendChild(seg);
+    var acts=el('div','acts');
+    var vw=el('button','btn2','👁 Voir');vw.type='button';vw.onclick=async function(){try{var f=await impBlob(x);viewDoc(URL.createObjectURL(f),x.nom||x.fournisseur||'Document')}catch(e){toast('Document introuvable dans le Drive')}};acts.appendChild(vw);
+    var ok=el('button','btn','Vérifier et enregistrer');ok.type='button';ok.onclick=function(){if(p)p.close();impOpen(x,k,function(){if(impPending().length)impSheet()})};acts.appendChild(ok);
+    var ig=el('button','link','Ignorer');ig.type='button';ig.onclick=function(){impMark(x.id,'ignore');row.remove();toast('Ignorée',{label:'Annuler',fn:function(){var d=Object.assign({},docs.facimp||{});d.done=Object.assign({},d.done||{});delete d.done[x.id];store.set('facimp',d);impBadge()}})};acts.appendChild(ig);
+    row.appendChild(acts);n.appendChild(row)});
+  p=sheet({title:'📥 Factures à valider'+(L.length?' ('+L.length+')':''),node:n})}
+function impInit(){var b=$('#imp');if(b)b.onclick=function(){impFetch(true).then(impSheet)};impBadge();impFetch(true);
+  document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')impFetch(false)})}
+
 function within(p,ms){return Promise.race([p,new Promise(function(r){setTimeout(function(){r(null)},ms)})])}
 render();setMode('Chargement…');
 (async function(){var db=null,user=null;
@@ -2351,6 +2421,7 @@ render();setMode('Chargement…');
   if(db&&user){try{var uid=await user.id();if(uid)store=makeDb(db,uid)}catch(e){}}
   if(!store){store=makeLocal();render();setMode('Données gardées dans cet appareil.')}
   syInit();
+  try{impInit()}catch(e){}
   try{if(typeof claude!=='undefined'){var r2x=await Promise.all([within(claude.use('sample'),15000),within(claude.use('assets'),15000),within(claude.use('downloads'),15000)]);
     AI.sample=r2x[0]||null;AI.assets=r2x[1]||null;AI.dl=r2x[2]||null;if(AI.sample&&AI.sample.limits){try{var lim=await AI.sample.limits();AI.images=!!(lim&&lim.images)}catch(e){}}}}catch(e){}
   render();
