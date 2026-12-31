@@ -2353,11 +2353,14 @@ var IMP={items:[],last:0,busy:false,err:''},IMP_FROM='2026-12-21'; /* rien d'ava
 function impDone(){var d=docs.facimp;return d&&d.done&&typeof d.done==='object'?d.done:{}}
 function impPending(){var dn=impDone();return IMP.items.filter(function(x){return x&&x.id&&!dn[x.id]&&String(x.recu||x.date||'')>=IMP_FROM})}
 function impBadge(){var b=$('#imp'),n=$('#imp-n');if(!b)return;var k=impPending().length;b.hidden=!k;if(n){n.textContent=k>9?'9+':String(k);n.hidden=!k}}
-function impMark(id,how){if(!store)return;var d=Object.assign({type:'facimp',done:{}},docs.facimp||{});d.done=Object.assign({},d.done||{});d.done[id]={how:how,at:today};store.set('facimp',d);impBadge()}
+function impMark(id,how){if(!store)return;var d=Object.assign({type:'facimp',done:{}},docs.facimp||{});d.done=Object.assign({},d.done||{});d.done[id]={how:how,at:today};var v=impHint();if(v)d.v=v;store.set('facimp',d);impBadge()}
 /* l'index est versionné (imp_index_1, imp_index_2…) : on prend la version la plus récente */
 async function impTry(n){try{var g=await syGet('&f=asset&id=imp_index_'+n);if(!g||!g.b64)return null;var bin=atob(g.b64),u8=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);return JSON.parse(new TextDecoder('utf-8').decode(u8))}catch(e){if(/absent/.test(String(e&&e.message)))return null;throw e}}
-async function impLatest(){var k=0;try{k=+localStorage.getItem('depenses-imp-v')||0}catch(e){}
-  var cur=k?await impTry(k):null;if(!cur){k=0;cur=await impTry(1);if(!cur)return null;k=1}
+/* les anciennes versions sont mises à la corbeille : si la dernière lue a disparu, on cherche les suivantes (60 au plus, par 6) */
+async function impNext(from){for(var i=from;i<from+60;i+=6){var q=[];for(var j=0;j<6;j++)q.push(impTry(i+j));var r=await Promise.all(q);for(var x=5;x>=0;x--)if(r[x])return {k:i+x,cur:r[x]}}return null}
+function impHint(){var k=0;try{k=+localStorage.getItem('depenses-imp-v')||0}catch(e){}return Math.max(k,+(docs.facimp&&docs.facimp.v)||0)}
+async function impLatest(){var k=impHint()||5,cur=await impTry(k);
+  if(!cur){var f=await impNext(k+1)||(k>1?await impNext(1):null);if(!f)return null;k=f.k;cur=f.cur}
   var step=1,nx;while((nx=await impTry(k+step))){k+=step;cur=nx;step*=2}
   var lo=k,hi=k+step;while(hi-lo>1){var mid=(lo+hi)>>1,m2=await impTry(mid);if(m2){lo=mid;cur=m2}else hi=mid}
   try{localStorage.setItem('depenses-imp-v',String(lo))}catch(e){}return cur}
