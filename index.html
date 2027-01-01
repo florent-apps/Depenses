@@ -2136,7 +2136,7 @@ function paidTwin(f,b){if(!f.rule||f.rule.kind==='income'||cache().Q[f.key])retu
   return K.F.some(function(x){if(!x.doc||x.doc.type!=='expense'||!K.P[x.key]||x.doc.cat!==f.rule.cat||Math.abs(x.amt-f.amt)>=0.005)return false;
     var xm=x.date.slice(0,7);if(xm===f.month)return true;return Math.abs(dayDiff(x.date,f.date))<=10&&b.date.slice(0,7)!==f.month})}
 function searchSheet(b){
-  var a=Math.abs(b.amount),ba=b.acc||'acc_bank',K=cache(),p=panel('🔍 Rapprocher — '+Es(b.amount)),box=p.box,tab='s',sel={},more={},adj=null,showTw=false;box.appendChild(el('div','mute',cleanLabel(b.label)+' · '+dShort(b.date)));
+  var a=Math.abs(b.amount),ba=b.acc||'acc_bank',K=cache(),p=panel('🔍 Rapprocher — '+Es(b.amount)),box=p.box,tab='s',sel={},part=false,showTw=false;box.appendChild(el('div','mute',cleanLabel(b.label)+' · '+dShort(b.date)));
   var sg=el('div','seg');[['s','Dépenses et saisies'],['o','Autres comptes']].forEach(function(x){var bt=el('button',x[0]==='s'?'on':null,x[1]);bt.type='button';bt.dataset.t=x[0];sg.appendChild(bt)});sg.style.marginTop='10px';box.appendChild(sg);
   var q=el('input');q.type='search';q.placeholder='Rechercher (commerçant, montant…)';box.appendChild(q);var list=el('div');list.style.cssText='max-height:46vh;overflow:auto;margin-top:6px';box.appendChild(list);var info=el('div','info');box.appendChild(info);
   var acts=el('div','acts end'),cn=el('button','btn2','Annuler'),ok=el('button','btn','Lier');cn.onclick=p.close;acts.appendChild(cn);acts.appendChild(ok);box.appendChild(acts);
@@ -2155,33 +2155,23 @@ function searchSheet(b){
       var m=el('div','m');m.appendChild(el('div',null,r.label));m.appendChild(el('div','s',dShort(r.date)+(r.sub?' · '+r.sub:'')));it.appendChild(m);it.appendChild(el('div','amt'+(r.amt>0?' pos':''),Es(r.amt)));
       it.onclick=function(){if(tab==='o'){sel={}}if(sel[r.id])delete sel[r.id];else sel[r.id]=r;pick();draw()};list.appendChild(it)});
     if(tw.length){var tl=el('button','link',tw.length>1?'Afficher '+tw.length+' charges programmées déjà payées':'Afficher 1 charge programmée déjà payée');tl.type='button';tl.onclick=function(){showTw=true;draw()};list.appendChild(tl)}upd()}
-  /* facture payée en plusieurs fois : autres lignes du relevé qui peuvent la compléter */
+  /* opération réglée en plusieurs fois : chaque ligne du relevé est liée une par une, même si ce n’est pas soldé */
   function one(){var ks=Object.keys(sel);return tab==='s'&&ks.length===1?sel[ks[0]]:null}
   function left(){var r=one();return r?r2(Math.abs(r.amt)-a):0}
-  function others(){var l=left();return l<0.005?[]:all('bank').filter(function(o){return o.id!==b.id&&(o.acc||'acc_bank')===ba&&(o.amount<0)===(b.amount<0)&&!partsOf(o).length&&Math.abs(o.amount)<=l+0.004&&Math.abs(dayDiff(o.date,b.date))<=45&&!closed(o.date.slice(0,7))}).sort(function(x,y){return Math.abs(dayDiff(x.date,b.date))-Math.abs(dayDiff(y.date,b.date))}).slice(0,12)}
-  function pick(){more={};adj=null;var r=one();if(!r)return;var l=left(),O=others(),best=null;
-    if(l<0.005)return;if(r.f.rule)adj=K.Q[r.id]?'part':null;
-    (function go(i,t,acc2){if(best&&acc2.length>=best.length)return;if(acc2.length&&Math.abs(t-l)<0.005){best=acc2.slice();return}if(i>=O.length||t>l||acc2.length>=4)return;go(i+1,r2(t+Math.abs(O[i].amount)),acc2.concat([O[i]]));go(i+1,t,acc2)})(0,0,[]);
-    if(best&&best.every(function(o){return Math.abs(dayDiff(o.date,b.date))<=5})){best.forEach(function(o){more[o.id]=1});if(r.f.rule)adj='part'}}
-  function upd(){var ks=Object.keys(sel),t=r2(ks.reduce(function(x,k){return x+Math.abs(sel[k].amt)},0)),r=one(),isR=r&&r.f.rule,l=left(),exact=ks.length&&Math.abs(t-a)<0.005,okk=exact;clear(info);ok.textContent='Lier';list.style.maxHeight=r&&!exact&&l>0?'28vh':'46vh';
-    if(r&&!exact&&l>0){
-      if(isR&&!K.Q[r.id]){var sg3=el('div','seg');[['part','Payé en plusieurs fois'],['all','Montant réel du mois']].forEach(function(x){var bt=el('button',adj===x[0]?'on':null,x[1]);bt.type='button';bt.onclick=function(){adj=x[0];if(adj==='all')more={};upd()};sg3.appendChild(bt)});info.appendChild(sg3)}
-      if(!isR||adj==='part'){var O=others();if(O.length){info.appendChild(el('div','mute','Autres prélèvements de la même facture ?'));var ob=el('div');ob.style.cssText='max-height:22vh;overflow:auto';
-          O.forEach(function(o){var lb=el('label','chk'),c=el('input');c.type='checkbox';c.style.flex='none';c.checked=!!more[o.id];c.onchange=function(){if(c.checked)more[o.id]=1;else delete more[o.id];upd()};lb.appendChild(c);lb.appendChild(document.createTextNode(' '+E(Math.abs(o.amount))+' · '+dShort(o.date)+' · '+cleanLabel(o.label)));ob.appendChild(lb)});info.appendChild(ob)}
-        var mt=O.reduce(function(x,o){return more[o.id]?x+Math.abs(o.amount):x},0),rest=r2(l-mt),n=1+Object.keys(more).length;okk=rest>-0.005;
-        info.appendChild(el('div',okk?'g':'w',rest<-0.004?'Dépassement : '+E(-rest):rest<0.005?'✓ '+n+' prélèvements · facture soldée ('+E(Math.abs(r.amt))+')':'✓ Paiement partiel · il restera '+E(rest)+' à rapprocher'));if(n>1)ok.textContent='Lier les '+n}
-      else if(adj==='all'){okk=true;info.appendChild(el('div','g','✓ Le mois de la charge passe à '+E(a)))}
-      else info.appendChild(el('div','w',E(a)+' sur '+E(Math.abs(r.amt))+' : choisis ci-dessus'));
+  function pick(){var r=one();part=!!(r&&left()>0.004&&K.Q[r.id])}
+  function upd(){var ks=Object.keys(sel),t=r2(ks.reduce(function(x,k){return x+Math.abs(sel[k].amt)},0)),r=one(),isR=r&&r.f.rule,l=left(),exact=ks.length&&Math.abs(t-a)<0.005,okk=exact;clear(info);ok.textContent='Lier';
+    if(r&&!exact&&l>0){var pb=el('button',part?'btn':'btn2',(part?'✓ ':'')+'Opération réglée en plusieurs fois');pb.type='button';pb.style.cssText='width:100%;margin:8px 0';pb.onclick=function(){part=!part;upd()};info.appendChild(pb);
+      okk=part||!!isR;info.appendChild(el('div',okk?'g':'w',part?'✓ '+E(a)+' liés · il restera '+E(l)+' à rapprocher':isR?'✓ Le mois de la charge passera à '+E(a):'Sélection : '+E(t)+' / '+E(a)));
     }else if(ks.length){if(isR)okk=true;info.appendChild(el('div',okk?'g':'w',(okk?'✓ ':'')+'Sélection : '+E(t)+' / '+E(a)+(isR&&!exact?' (le mois de la charge sera ajusté)':'')+(ks.length>1?' · '+ks.length+' saisies':'')))}ok.disabled=!okk}
-  sg.onclick=function(e){var x=e.target.closest('button');if(!x)return;tab=x.dataset.t;sel={};more={};adj=null;draw()};q.oninput=draw;draw();
+  sg.onclick=function(e){var x=e.target.closest('button');if(!x)return;tab=x.dataset.t;sel={};part=false;draw()};q.oninput=draw;draw();
   ok.onclick=function(){if(!ready()||!guard(b.date))return;var ks=Object.keys(sel);if(!ks.length)return;
     if(tab==='o'){linkLines(b,ks[0]);p.close();toast('Virement rapproché sur les deux comptes ✓');return}
-    var multi=left()>0.004&&adj!=='all',mo=multi?Object.keys(more).filter(function(k){return docs[k]&&!partsOf(docs[k]).length}):[],full=multi&&Math.abs(left()-mo.reduce(function(x,k){return x+Math.abs(docs[k].amount)},0))<0.005,parts=[];ks.forEach(function(k){var r=sel[k],f=r.f,d=f.doc;
+    var multi=part&&left()>0.004,parts=[];ks.forEach(function(k){var r=sel[k],f=r.f,d=f.doc;
       if(f.acc!==ba){if(d&&d.type==='expense'){var m=k.match(/^pay:.+:(\d+)$/),o=strip(Object.assign({id:d.id},docs[d.id]));o.pay=payOf(o).map(function(x,i){var y={mode:x.mode,amount:x.amount};if(x.chq)y.chq=x.chq;if(String(i)===(m&&m[1]))y.acc=ba;else if(x.acc)y.acc=x.acc;return y});store.set(d.id,o)}
         else if(d&&(d.type==='income1'||d.type==='refund'||d.type==='repay')){var o2=strip(Object.assign({id:d.id},docs[d.id]));o2.acc=ba;store.set(d.id,o2)}
         else if(f.rule){var ov=Object.assign({type:'override',rule:f.rule.id,month:f.month},docs['ov_'+f.rule.id+'_'+f.month]||{});ov.acc=ba;store.set('ov_'+f.rule.id+'_'+f.month,ov)}}
       parts.push(multi?{key:k,amount:a}:ks.length===1&&f.rule?linkKeyTo(b,k):{key:k,amount:Math.abs(r.amt)})});
-    setParts(b,parts);mo.forEach(function(k){setParts(Object.assign({id:k},docs[k]),[{key:ks[0],amount:Math.abs(docs[k].amount)}])});p.close();toast(mo.length?(mo.length+1)+' prélèvements rapprochés ✓'+(full?' Facture soldée':''):multi?'Paiement partiel rapproché ✓':'Rapproché ✓')};
+    setParts(b,parts);p.close();toast(multi?'Prélèvement lié ✓':'Rapproché ✓')};
 }
 function setParts(b,parts){var o=strip(b);delete o.link;o.parts=parts;store.set(b.id,o)}
 function linkKeyTo(b,key){var K=cache().K,f=K[key];
